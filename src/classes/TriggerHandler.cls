@@ -1,14 +1,17 @@
 public virtual class TriggerHandler {
 
+  @TestVisible
+  private static final String TRIGGER_CONTEXT_ERROR = 'Trigger handler called outside of Trigger execution';
+
   // static map of handlername, times run() was invoked
   private static Map<String, LoopCount> loopCountMap;
   private static Set<String> bypassedHandlers;
 
-  // the current context of the trigger, overridable in tests
+  // the current operation of the trigger, overridable in tests
   @TestVisible
-  private TriggerContext context;
+  private TriggerOperation operation;
 
-  // the current context of the trigger, overridable in tests
+  // the current operation of the trigger, overridable in tests
   @TestVisible
   private Boolean isTriggerExecuting;
 
@@ -20,7 +23,7 @@ public virtual class TriggerHandler {
   
   // constructor
   public TriggerHandler() {
-    this.setTriggerContext();
+    this.setTriggerOperation();
   }
 
   /***************************************
@@ -37,7 +40,7 @@ public virtual class TriggerHandler {
     addToLoopCount();
 
     // dispatch to the correct handler method
-    switch on this.context {
+    switch on this.operation {
       when BEFORE_INSERT {
         this.beforeInsert();
       }
@@ -100,40 +103,23 @@ public virtual class TriggerHandler {
    ***************************************/
 
   @TestVisible
-  private void setTriggerContext() {
-    this.setTriggerContext(null, false);
+  private void setTriggerOperation() {
+    this.setTriggerOperation(null, false);
   }
 
   @TestVisible
-  private void setTriggerContext(String ctx, Boolean testMode) {
+  private void setTriggerOperation(TriggerOperation op, Boolean testMode) {
     if(!Trigger.isExecuting && !testMode) {
       this.isTriggerExecuting = false;
       return;
     } else {
       this.isTriggerExecuting = true;
     }
-    
-    if((Trigger.isExecuting && Trigger.isBefore && Trigger.isInsert) ||
-        (ctx != null && ctx == 'before insert')) {
-      this.context = TriggerContext.BEFORE_INSERT;
-    } else if((Trigger.isExecuting && Trigger.isBefore && Trigger.isUpdate) ||
-        (ctx != null && ctx == 'before update')){
-      this.context = TriggerContext.BEFORE_UPDATE;
-    } else if((Trigger.isExecuting && Trigger.isBefore && Trigger.isDelete) ||
-        (ctx != null && ctx == 'before delete')) {
-      this.context = TriggerContext.BEFORE_DELETE;
-    } else if((Trigger.isExecuting && Trigger.isAfter && Trigger.isInsert) ||
-        (ctx != null && ctx == 'after insert')) {
-      this.context = TriggerContext.AFTER_INSERT;
-    } else if((Trigger.isExecuting && Trigger.isAfter && Trigger.isUpdate) ||
-        (ctx != null && ctx == 'after update')) {
-      this.context = TriggerContext.AFTER_UPDATE;
-    } else if((Trigger.isExecuting && Trigger.isAfter && Trigger.isDelete) ||
-        (ctx != null && ctx == 'after delete')) {
-      this.context = TriggerContext.AFTER_DELETE;
-    } else if((Trigger.isExecuting && Trigger.isAfter && Trigger.isUndelete) ||
-        (ctx != null && ctx == 'after undelete')) {
-      this.context = TriggerContext.AFTER_UNDELETE;
+
+    if (Trigger.isExecuting) {
+      this.operation = Trigger.operationType;
+    } else if (op != null) {
+      this.operation = op;
     }
   }
 
@@ -153,8 +139,8 @@ public virtual class TriggerHandler {
   // make sure this trigger should continue to run
   @TestVisible
   private Boolean validateRun() {
-    if(!this.isTriggerExecuting || this.context == null) {
-      throw new TriggerHandlerException('Trigger handler called outside of Trigger execution');
+    if(!this.isTriggerExecuting || this.operation == null) {
+      throw new TriggerHandlerException(TRIGGER_CONTEXT_ERROR);
     }
     return !TriggerHandler.bypassedHandlers.contains(getHandlerName());
   }
@@ -165,10 +151,10 @@ public virtual class TriggerHandler {
   }
 
   /***************************************
-   * context methods
+   * operation methods
    ***************************************/
 
-  // context-specific methods for override
+  // operation-specific methods for override
   @TestVisible
   protected virtual void beforeInsert(){}
   @TestVisible
@@ -224,14 +210,6 @@ public virtual class TriggerHandler {
     public void setMax(Integer max) {
       this.max = max;
     }
-  }
-
-  // possible trigger contexts
-  @TestVisible
-  private enum TriggerContext {
-    BEFORE_INSERT, BEFORE_UPDATE, BEFORE_DELETE,
-    AFTER_INSERT, AFTER_UPDATE, AFTER_DELETE,
-    AFTER_UNDELETE
   }
 
   // exception class
